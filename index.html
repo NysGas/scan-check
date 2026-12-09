@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Scan &amp; Check</title>
-<meta name="description" content="Scan a Fiesta item barcode to see its 6-month top-4-week sales and suggested order.">
+<meta name="description" content="Scan an item barcode to see its 6-month top-4-week sales and suggested order, per store.">
 <meta name="theme-color" content="#0d9488">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -14,7 +14,6 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="favicon.png">
 <script src="html5-qrcode.min.js"></script>
-<script src="data.js"></script>
 <style>
 :root{
   --bg:#0f141a;--card:#1b2430;--ink:#eaf0f6;--muted:#9fb0c0;--line:#2a3745;
@@ -29,14 +28,16 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.45}
 .wrap{max-width:520px;margin:0 auto;padding:14px 14px 40px;min-height:100vh}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:12px}
 h1{font-size:20px;margin:0;letter-spacing:.3px}
 .sub{font-size:11.5px;color:var(--muted)}
+.hdr-r{text-align:right;flex:0 0 auto}
 .btnrow{display:flex;gap:10px;margin-bottom:12px}
 button{font-family:inherit;font-size:16px;font-weight:700;border:none;border-radius:14px;padding:16px;cursor:pointer}
 .scan{flex:1;background:var(--accent);color:#04201c}
 .scan.stop{background:#ef4444;color:#fff}
 .find{flex:0 0 auto;background:var(--accent2);color:#fff;padding:16px 18px}
+.linkbtn{background:none;border:none;color:var(--accent);font-size:12px;font-weight:700;padding:4px 0;cursor:pointer;margin-top:3px}
 #reader{width:100%;border-radius:14px;overflow:hidden;margin-bottom:12px;display:none;background:#000}
 .manual{display:flex;gap:8px;margin-bottom:14px}
 .manual input{flex:1;font-size:17px;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
@@ -68,24 +69,29 @@ svg{width:100%;height:92px;display:block}
 .sales3{font-size:12.5px;color:var(--muted);margin:6px 0 2px}
 .sales3 b{color:var(--ink);font-variant-numeric:tabular-nums}
 .foot{text-align:center;font-size:11px;color:var(--muted);margin-top:20px}
-
-#gate{position:fixed;inset:0;z-index:99999;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
-#gate .box{width:100%;max-width:340px;text-align:center}
-#gate .logo{font-size:44px;margin-bottom:8px}
-#gate h2{font-size:22px;margin:0 0 4px}
-#gate .gsub{color:var(--muted);font-size:13px;margin:0 0 18px}
+/* ---- password gate + store picker ---- */
+#gate,#picker{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
+#gate{z-index:99999}
+#picker{z-index:9998;display:none}
+#gate .box,#picker .box{width:100%;max-width:360px;text-align:center}
+.glogo{font-size:44px;margin-bottom:8px}
+#gate h2,#picker h2{font-size:22px;margin:0 0 4px}
+.gsub{color:var(--muted);font-size:13px;margin:0 0 18px}
 #gate input{width:100%;font-size:18px;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-bottom:10px;text-align:center}
-#gate button{width:100%;background:var(--accent);color:#04201c;font-size:17px;font-weight:800;border:none;border-radius:12px;padding:15px;cursor:pointer}
-#gate .gmsg{color:#ef4444;font-size:13px;min-height:18px;margin-top:10px}
-#gate .ghint{color:var(--muted);font-size:11.5px;margin-top:14px;line-height:1.4}
-body.locked{overflow:hidden}
 #gate input.pwmask{-webkit-text-security:disc}
+#gate button{width:100%;background:var(--accent);color:#04201c;font-size:17px;font-weight:800;border:none;border-radius:12px;padding:15px;cursor:pointer}
+.gmsg{color:#ef4444;font-size:13px;min-height:18px;margin-top:10px}
+.ghint{color:var(--muted);font-size:11.5px;margin-top:14px;line-height:1.4}
+.storebtn{display:block;width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:17px;font-size:18px;font-weight:700;margin-top:12px;cursor:pointer;text-align:left}
+.storebtn .pend{display:block;font-size:11px;font-weight:600;color:var(--warn);margin-top:3px;text-transform:uppercase;letter-spacing:.04em}
+body.locked{overflow:hidden}
 </style>
 </head>
 <body>
+
 <div id="gate">
   <div class="box">
-    <div class="logo">🔒</div>
+    <div class="glogo">🔒</div>
     <h2 id="gateTitle">Enter password</h2>
     <div class="gsub" id="gateSub">Scan &amp; Check</div>
     <input id="gatePw" class="pwmask" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Password">
@@ -95,53 +101,23 @@ body.locked{overflow:hidden}
     <div class="ghint" id="gateHint"></div>
   </div>
 </div>
-<script>
-(function(){
-  var KEY='scanandcheck_pwhash_v1';
-  var gate=document.getElementById('gate'),title=document.getElementById('gateTitle'),
-      sub=document.getElementById('gateSub'),pw=document.getElementById('gatePw'),
-      pw2=document.getElementById('gatePw2'),btn=document.getElementById('gateBtn'),
-      msg=document.getElementById('gateMsg'),hint=document.getElementById('gateHint');
-  var LOCK_HIDE_MS=60000, IDLE_MS=180000, creating=false, unlocked=false, hiddenAt=0, idleTimer=null;
-  function stored(){try{return localStorage.getItem(KEY);}catch(e){return null;}}
-  async function sha(t){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');}
-  function show(){
-    gate.style.display='flex'; document.body.classList.add('locked');
-    msg.textContent=''; pw.value=''; pw2.value='';
-    if(stored()){ creating=false; title.textContent='Enter password'; sub.textContent='Scan & Check'; pw2.hidden=true; btn.textContent='Unlock'; hint.textContent=''; }
-    else { creating=true; title.textContent='Create a password'; sub.textContent='Set a password for this phone'; pw2.hidden=false; btn.textContent='Save password'; hint.textContent='Pick something your staff won\u2019t guess. You\u2019ll enter it each time the app opens.'; }
-    setTimeout(function(){try{pw.focus();}catch(e){}},60);
-  }
-  function hide(){ gate.style.display='none'; document.body.classList.remove('locked'); }
-  function touch(){ if(idleTimer)clearTimeout(idleTimer); if(unlocked){ idleTimer=setTimeout(lock,IDLE_MS); } }
-  function lock(){ unlocked=false; show(); }
-  async function submit(){
-    var v=pw.value;
-    if(!v){ msg.textContent='Enter a password.'; return; }
-    if(creating){
-      if(v.length<4){ msg.textContent='Use at least 4 characters.'; return; }
-      if(v!==pw2.value){ msg.textContent='Passwords do not match.'; return; }
-      try{ localStorage.setItem(KEY, await sha(v)); }catch(e){ msg.textContent='Could not save on this device.'; return; }
-      unlocked=true; touch(); hide(); return;
-    }
-    if((await sha(v))===stored()){ unlocked=true; touch(); hide(); }
-    else { msg.textContent='Wrong password.'; pw.value=''; }
-  }
-  btn.addEventListener('click',submit);
-  pw.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); if(pw2.hidden) submit(); else pw2.focus(); }});
-  pw2.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); submit(); }});
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){ hiddenAt=Date.now(); }
-    else if(unlocked && hiddenAt && (Date.now()-hiddenAt)>LOCK_HIDE_MS){ lock(); }
-  });
-  ['click','keydown','touchstart'].forEach(function(ev){ document.addEventListener(ev,function(){ if(unlocked) touch(); },{passive:true}); });
-  lock();
-})();
-</script>
-<div class="wrap">
+
+<div id="picker">
+  <div class="box">
+    <div class="glogo">🏪</div>
+    <h2>Choose a store</h2>
+    <div class="gsub">Scan &amp; Check</div>
+    <div id="storeList"></div>
+  </div>
+</div>
+
+<div class="wrap" id="app" style="display:none">
   <header>
-    <div><h1>🏪 Scan &amp; Check</h1><div class="sub">Fiesta · 6‑month sell‑through</div></div>
-    <div class="sub" id="built">—</div>
+    <div><h1 id="storeTitle">🏪 Scan &amp; Check</h1><div class="sub" id="storeSub">—</div></div>
+    <div class="hdr-r">
+      <div class="sub" id="built">—</div>
+      <button class="linkbtn" id="switchBtn">Change store ▾</button>
+    </div>
   </header>
 
   <div class="btnrow">
@@ -153,11 +129,10 @@ body.locked{overflow:hidden}
     <input id="q" inputmode="search" placeholder="Scan, or type a UPC or name…" autocomplete="off" autocorrect="off" autocapitalize="off">
     <button class="find" id="findBtn">Find</button>
   </div>
-  <input type="file" accept="image/*" capture="environment" id="photo" hidden>
   <div class="sub" style="margin:-4px 2px 12px;font-size:11.5px">Handheld / USB scanner works too — just scan, no need to tap the box.</div>
 
   <div id="result">
-    <div class="hint">Scan a barcode (camera, photo, or handheld scanner) — or type a UPC or product name — to see how an item sold over the last 6 months: its 4 best weeks, the weekly average of those, and a suggested 2‑week order.</div>
+    <div class="hint">Scan a barcode or type a UPC or product name to see how an item sold over the last 6 months: its 4 best weeks, the weekly average of those, and a suggested 2‑week order.</div>
   </div>
 
   <div class="recent" id="recentWrap" style="display:none">
@@ -168,192 +143,278 @@ body.locked{overflow:hidden}
 </div>
 
 <script>
-const DATA = window.DATA || {built:"(no data yet)", weekStarts:[], items:{}};
-document.getElementById('built').textContent = "Updated "+DATA.built;
-document.getElementById('foot').textContent = (Object.keys(DATA.items).length)+" items · data snapshot "+DATA.built;
+(function(){
+  /* ========== shared helpers ========== */
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  var app=document.getElementById('app'), gate=document.getElementById('gate'), picker=document.getElementById('picker');
 
-// ---- normalized index for forgiving UPC matching ----
-const norm = u => String(u||'').replace(/\D/g,'').replace(/^0+/,'');
-const idx = {};
-for(const u in DATA.items){ idx[norm(u)] = u; }
-// Expand an 8-digit UPC-E to its 12-digit UPC-A (NS + d1..d6 + check)
-function expandUPCE(d){
-  if(d.length!==8) return null;
-  const ns=d[0], c=d[7], X=d.slice(1,7).split(''), L=X[5]; let body;
-  if(L==='0'||L==='1'||L==='2') body=X[0]+X[1]+L+'0000'+X[2]+X[3]+X[4];
-  else if(L==='3') body=X[0]+X[1]+X[2]+'00000'+X[3]+X[4];
-  else if(L==='4') body=X[0]+X[1]+X[2]+X[3]+'00000'+X[4];
-  else body=X[0]+X[1]+X[2]+X[3]+X[4]+'0000'+L;
-  return ns+body+c;                                 // 12 digits
-}
-function tryKey(k){ if(DATA.items[k]) return k; const n=norm(k); if(idx[n]) return idx[n]; return null; }
-function lookup(raw){
-  const digits = String(raw||'').replace(/\D/g,'');
-  let hit = tryKey(digits); if(hit) return hit;      // exact / leading-zero-insensitive
-  // try 12<->13 digit (EAN/UPC) and a check-digit-less 11
-  for(const cand of [digits.replace(/^0/,''), '0'+digits, digits.slice(0,12)]){
-    hit = tryKey(cand); if(hit) return hit;
-  }
-  // 8-digit UPC-E → expand to 12-digit UPC-A and retry
-  if(digits.length===8){
-    const e = expandUPCE(digits);
-    if(e){ hit = tryKey(e) || tryKey(e.replace(/^0/,'')); if(hit) return hit; }
-  }
-  return null;
-}
+  /* ========== state ========== */
+  var DATA=null, idx={}, NAMES=[], recent=[], RKEY='', currentStore=null, STORES=[], lastResults=null, lastQuery='';
 
-function money(n){return Math.round(n);}
-function render(upc){
-  const it = DATA.items[upc];
-  const res = document.getElementById('result');
-  if(!it){
-    res.innerHTML = '<div class="card err"><div class="nm">Not found</div><div class="upc">'+esc(upc)+'</div><div class="meta">This barcode isn’t in the last‑6‑month sales snapshot. It may be new, not sold recently, or rung under a different code.</div></div>';
+  /* ========== password gate ========== */
+  var KEY='scanandcheck_pwhash_v1';
+  var gTitle=document.getElementById('gateTitle'), gSub=document.getElementById('gateSub'),
+      pw=document.getElementById('gatePw'), pw2=document.getElementById('gatePw2'),
+      gBtn=document.getElementById('gateBtn'), gMsg=document.getElementById('gateMsg'), gHint=document.getElementById('gateHint');
+  var LOCK_HIDE_MS=60000, IDLE_MS=180000, creating=false, unlocked=false, hiddenAt=0, idleTimer=null;
+  function stored(){try{return localStorage.getItem(KEY);}catch(e){return null;}}
+  async function sha(t){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');}
+  function showGate(){
+    gate.style.display='flex'; picker.style.display='none'; app.style.display='none'; document.body.classList.add('locked');
+    gMsg.textContent=''; pw.value=''; pw2.value='';
+    if(stored()){ creating=false; gTitle.textContent='Enter password'; gSub.textContent='Scan & Check'; pw2.hidden=true; gBtn.textContent='Unlock'; gHint.textContent=''; }
+    else { creating=true; gTitle.textContent='Create a password'; gSub.textContent='Set the owner password for this phone'; pw2.hidden=false; gBtn.textContent='Save password'; gHint.textContent='Pick something your staff won’t guess. You’ll enter it each time the app opens.'; }
+    setTimeout(function(){try{pw.focus();}catch(e){}},60);
+  }
+  function lock(){ unlocked=false; showGate(); }
+  function unlock(){
+    unlocked=true; touch(); document.body.classList.remove('locked'); gate.style.display='none';
+    if(currentStore){ showApp(); } else { showPicker(); }
+  }
+  async function gSubmit(){
+    var v=pw.value;
+    if(!v){ gMsg.textContent='Enter a password.'; return; }
+    if(creating){
+      if(v.length<4){ gMsg.textContent='Use at least 4 characters.'; return; }
+      if(v!==pw2.value){ gMsg.textContent='Passwords do not match.'; return; }
+      try{ localStorage.setItem(KEY, await sha(v)); }catch(e){ gMsg.textContent='Could not save on this device.'; return; }
+      unlock(); return;
+    }
+    if((await sha(v))===stored()){ unlock(); }
+    else { gMsg.textContent='Wrong password.'; pw.value=''; }
+  }
+  gBtn.addEventListener('click',gSubmit);
+  pw.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); if(pw2.hidden) gSubmit(); else pw2.focus(); }});
+  pw2.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); gSubmit(); }});
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ hiddenAt=Date.now(); }
+    else if(unlocked && hiddenAt && (Date.now()-hiddenAt)>LOCK_HIDE_MS){ lock(); }
+  });
+  function touch(){ if(idleTimer)clearTimeout(idleTimer); if(unlocked){ idleTimer=setTimeout(lock,IDLE_MS); } }
+  ['click','keydown','touchstart'].forEach(function(ev){ document.addEventListener(ev,function(){ if(unlocked) touch(); },{passive:true}); });
+
+  /* ========== store picker ========== */
+  async function initStores(){
+    try{ STORES = await fetch('stores.json',{cache:'no-store'}).then(function(r){return r.json();}); }
+    catch(e){ STORES=[{id:'fiesta',name:'Fiesta',ready:true}]; }
+    var el=document.getElementById('storeList');
+    el.innerHTML = STORES.map(function(s){
+      return '<button class="storebtn" data-id="'+esc(s.id)+'">'+esc(s.name)+(s.ready?'':'<span class="pend">setup pending</span>')+'</button>';
+    }).join('');
+    el.querySelectorAll('.storebtn').forEach(function(b){
+      b.onclick=function(){ var s=STORES.filter(function(x){return x.id===b.dataset.id;})[0]; if(s) loadStore(s); };
+    });
+  }
+  function showPicker(){ picker.style.display='flex'; app.style.display='none'; }
+  function showApp(){ picker.style.display='none'; app.style.display='block'; }
+
+  async function loadStore(s){
+    currentStore=s;
+    var d=null;
+    try{ d = await fetch(s.id+'.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}); }catch(e){ d=null; }
+    DATA = d || {built:'not set up yet', weekStarts:[], items:{}};
+    buildIndexes();
+    RKEY='scanandcheck_recent_v1_'+s.id;
+    loadRecent();
+    document.getElementById('storeTitle').textContent='🏪 '+s.name;
+    document.getElementById('storeSub').textContent=s.name+' · 6‑month sell‑through';
+    var count=Object.keys(DATA.items).length;
+    document.getElementById('built').textContent = count? ('Updated '+DATA.built) : '—';
+    document.getElementById('foot').textContent = count? (count+' items · data snapshot '+DATA.built) : '';
+    var res=document.getElementById('result');
+    if(!count){
+      res.innerHTML='<div class="card err"><div class="nm">No data yet for '+esc(s.name)+'</div><div class="meta">This store will fill in automatically once the daily refresh is set up.</div></div>';
+    } else {
+      res.innerHTML='<div class="hint">Scan a barcode or type a UPC or product name to see how an item sold over the last 6 months: its 4 best weeks, the weekly average of those, and a suggested 2‑week order.</div>';
+    }
+    document.getElementById('q').value='';
+    showApp();
+  }
+  document.getElementById('switchBtn').onclick=function(){ showPicker(); };
+
+  function buildIndexes(){
+    idx={}; for(var u in DATA.items){ idx[norm(u)]=u; }
+    NAMES=[]; for(var u2 in DATA.items){ NAMES.push({u:u2, nl:(DATA.items[u2].n||'').toLowerCase()}); }
+  }
+
+  /* ========== lookup / matching ========== */
+  function norm(u){ return String(u||'').replace(/\D/g,'').replace(/^0+/,''); }
+  function expandUPCE(d){
+    if(d.length!==8) return null;
+    var ns=d[0], c=d[7], X=d.slice(1,7).split(''), L=X[5], body;
+    if(L==='0'||L==='1'||L==='2') body=X[0]+X[1]+L+'0000'+X[2]+X[3]+X[4];
+    else if(L==='3') body=X[0]+X[1]+X[2]+'00000'+X[3]+X[4];
+    else if(L==='4') body=X[0]+X[1]+X[2]+X[3]+'00000'+X[4];
+    else body=X[0]+X[1]+X[2]+X[3]+X[4]+'0000'+L;
+    return ns+body+c;
+  }
+  function tryKey(k){ if(DATA.items[k]) return k; var n=norm(k); if(idx[n]) return idx[n]; return null; }
+  function lookup(raw){
+    var digits=String(raw||'').replace(/\D/g,'');
+    var hit=tryKey(digits); if(hit) return hit;
+    var cands=[digits.replace(/^0/,''), '0'+digits, digits.slice(0,12)];
+    for(var i=0;i<cands.length;i++){ hit=tryKey(cands[i]); if(hit) return hit; }
+    if(digits.length===8){ var e=expandUPCE(digits); if(e){ hit=tryKey(e)||tryKey(e.replace(/^0/,'')); if(hit) return hit; } }
+    return null;
+  }
+
+  /* ========== render ========== */
+  var qEl=document.getElementById('q');
+  function render(upc, fromList){
+    var it=DATA.items[upc], res=document.getElementById('result');
+    if(!it){
+      res.innerHTML='<div class="card err"><div class="nm">Not found</div><div class="upc">'+esc(upc)+'</div><div class="meta">This barcode isn’t in the last‑6‑month sales snapshot. It may be new, not sold recently, or rung under a different code.</div></div>';
+      try{ qEl.value=''; }catch(e){} return;
+    }
+    var s=it.s||[], n=s.length;
+    var sorted=s.slice().sort(function(a,b){return b-a;});
+    var top4=sorted.slice(0,4);
+    var avg=top4.reduce(function(a,b){return a+b;},0)/4;
+    var tot=s.reduce(function(a,b){return a+b;},0);
+    var active=s.filter(function(x){return x>0;}).length;
+    var order=Math.ceil(avg*2);
+    var mx=Math.max(1, Math.max.apply(null,s.concat([0])));
+    var lastWk=s[n-1]||0;
+    var last4=s.slice(-4).reduce(function(a,b){return a+b;},0);
+    var last4avg=last4/4;
+    var pace=tot/n;
+    var trend='▬ steady', tcls='steady';
+    if(pace>0 && last4avg>=pace*1.15){ trend='▲ picking up'; tcls='up'; }
+    else if(pace>0 && last4avg<=pace*0.85){ trend='▼ slowing'; tcls='down'; }
+    var lastIdx=-1; for(var i=n-1;i>=0;i--){ if(s[i]>0){ lastIdx=i; break; } }
+    var weeksSince = lastIdx<0 ? n : (n-1-lastIdx);
+    var dead = weeksSince>=4;
+    var wkLbl=DATA.weekStarts||DATA.weeks||[];
+    var last3=[]; for(var j=n-1;j>=0 && last3.length<3;j--){ if(s[j]>0) last3.push('<b>'+String(wkLbl[j]||'').slice(0,5)+'</b> ×'+s[j]); }
+    var hi={}; s.map(function(v,i){return [v,i];}).sort(function(a,b){return b[0]-a[0];}).slice(0,4).forEach(function(x){hi[x[1]]=1;});
+    var bw=100/n, bars='';
+    for(var k=0;k<n;k++){ var h=s[k]/mx*100; bars+='<rect x="'+(k*bw+0.4)+'" y="'+(100-h)+'" width="'+(bw-0.8)+'" height="'+h+'" rx="0.6" fill="'+(hi[k]?'var(--barhi)':'var(--bar)')+'"></rect>'; }
+    var peak=Math.max.apply(null,s.concat([0]));
+    res.innerHTML=
+     '<div class="card">'+
+       ((fromList&&lastResults)?'<button class="linkbtn backbtn" style="margin:-4px 0 10px">← Back to results</button>':'')+
+       '<div class="nm">'+esc(it.n)+'</div><div class="upc">UPC '+esc(upc)+'</div>'+
+       (dead? '<div class="flag">⚠️ '+(lastIdx<0?'No sales in the last 6 months':'Not sold in '+weeksSince+' week'+(weeksSince>1?'s':''))+' — check before reordering</div>' : '')+
+       '<div class="kpis">'+
+         '<div class="kpi"><div class="v">'+(Math.round(avg*10)/10)+'</div><div class="l">Top‑4‑wk avg / wk</div></div>'+
+         '<div class="kpi order"><div class="v">'+order+'</div><div class="l">Suggested 2‑wk order</div></div>'+
+       '</div>'+
+       '<div class="mom"><span>Last wk <b>'+lastWk+'</b></span><span>Last 4 wk <b>'+last4+'</b> · '+(Math.round(last4avg*10)/10)+'/wk</span><span class="trend '+tcls+'">'+trend+'</span></div>'+
+       '<div class="sales3">Last 3 sold (wk of): '+(last3.length? last3.join(' · ') : 'not in last 6 mo')+'</div>'+
+       '<div class="chart"><div class="ttl"><span>Weekly units — '+n+' weeks (4 best highlighted)</span><span>peak '+peak+'</span></div>'+
+         '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'+bars+'</svg></div>'+
+       '<div class="meta"><span>Best 4 weeks: <b>'+top4.join(' · ')+'</b></span><span>'+tot+' sold in 6 mo · '+active+'/'+n+' wks</span></div>'+
+     '</div>';
+    var bb=res.querySelector('.backbtn'); if(bb) bb.onclick=function(){ showList(lastResults, lastQuery); };
+    addRecent(upc, it.n, Math.round(avg*10)/10);
     try{ qEl.value=''; }catch(e){}
-    return;
   }
-  const s = it.s || [];
-  const n = s.length;
-  const sorted = s.slice().sort((a,b)=>b-a);
-  const top4 = sorted.slice(0,4);
-  const avg = top4.reduce((a,b)=>a+b,0)/4;
-  const tot = s.reduce((a,b)=>a+b,0);
-  const active = s.filter(x=>x>0).length;
-  const order = Math.ceil(avg*2);
-  const mx = Math.max(1, ...s);
-  // recent momentum vs 6-month pace
-  const lastWk = s[n-1]||0;
-  const last4 = s.slice(-4).reduce((a,b)=>a+b,0);
-  const last4avg = last4/4;
-  const pace = tot/n;
-  let trend='▬ steady', tcls='steady';
-  if(pace>0 && last4avg>=pace*1.15){ trend='▲ picking up'; tcls='up'; }
-  else if(pace>0 && last4avg<=pace*0.85){ trend='▼ slowing'; tcls='down'; }
-  // weeks since last sale
-  let lastIdx=-1; for(let i=n-1;i>=0;i--){ if(s[i]>0){ lastIdx=i; break; } }
-  const weeksSince = lastIdx<0 ? n : (n-1-lastIdx);
-  const dead = weeksSince>=4;
-  // last 3 weeks it actually sold (most recent first), with week-of date + units
-  const wkLbl = DATA.weekStarts || DATA.weeks || [];
-  const last3=[]; for(let i=n-1;i>=0 && last3.length<3;i--){ if(s[i]>0) last3.push('<b>'+String(wkLbl[i]||'').slice(0,5)+'</b> ×'+s[i]); }
-  // bar chart with 4 best weeks highlighted
-  const hi = new Set(); s.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]).slice(0,4).forEach(x=>hi.add(x[1]));
-  const bw=100/n; let bars='';
-  for(let i=0;i<n;i++){ const h=s[i]/mx*100; bars+='<rect x="'+(i*bw+0.4)+'" y="'+(100-h)+'" width="'+(bw-0.8)+'" height="'+h+'" rx="0.6" fill="'+(hi.has(i)?'var(--barhi)':'var(--bar)')+'"></rect>'; }
-  res.innerHTML =
-   '<div class="card">'+
-     '<div class="nm">'+esc(it.n)+'</div><div class="upc">UPC '+esc(upc)+'</div>'+
-     (dead? '<div class="flag">⚠️ '+(lastIdx<0?'No sales in the last 6 months':'Not sold in '+weeksSince+' week'+(weeksSince>1?'s':''))+' — check before reordering</div>' : '')+
-     '<div class="kpis">'+
-       '<div class="kpi"><div class="v">'+(Math.round(avg*10)/10)+'</div><div class="l">Top‑4‑wk avg / wk</div></div>'+
-       '<div class="kpi order"><div class="v">'+order+'</div><div class="l">Suggested 2‑wk order</div></div>'+
-     '</div>'+
-     '<div class="mom"><span>Last wk <b>'+lastWk+'</b></span><span>Last 4 wk <b>'+last4+'</b> · '+(Math.round(last4avg*10)/10)+'/wk</span><span class="trend '+tcls+'">'+trend+'</span></div>'+
-     '<div class="sales3">Last 3 sold (wk of): '+(last3.length? last3.join(' · ') : 'not in last 6 mo')+'</div>'+
-     '<div class="chart"><div class="ttl"><span>Weekly units — 26 weeks (4 best highlighted)</span><span>peak '+Math.max(0,...s)+'</span></div>'+
-       '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'+bars+'</svg></div>'+
-     '<div class="meta"><span>Best 4 weeks: <b>'+top4.join(' · ')+'</b></span><span>'+tot+' sold in 6 mo · '+active+'/26 wks</span></div>'+
-   '</div>';
-  addRecent(upc, it.n, Math.round(avg*10)/10);
-  try{ qEl.value=''; }catch(e){}   // clear box so the next scan is clean (keeps focus)
-}
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
 
-// ---- description search index ----
-const NAMES=[];
-for(const u in DATA.items){ NAMES.push({u:u, nl:(DATA.items[u].n||'').toLowerCase()}); }
-function top4avg(s){ const t=s.slice().sort((a,b)=>b-a); return (t[0]+t[1]+t[2]+t[3])/4; }
-function searchDesc(q){
-  const terms=q.toLowerCase().split(/\s+/).filter(Boolean);
-  if(!terms.length) return [];
-  const out=[];
-  for(const it of NAMES){ if(terms.every(t=>it.nl.indexOf(t)>=0)) out.push(it); }
-  out.forEach(o=>{ o._t=DATA.items[o.u].s.reduce((a,b)=>a+b,0); });
-  out.sort((a,b)=>b._t-a._t);
-  return out;
-}
-function showList(items,q){
-  const res=document.getElementById('result');
-  if(!items.length){ res.innerHTML='<div class="card err"><div class="nm">No matches</div><div class="upc">'+esc(q)+'</div><div class="meta">Nothing in the last‑6‑month snapshot matches that. Try fewer words, or scan the barcode.</div></div>'; return; }
-  const shown=items.slice(0,40);
-  res.innerHTML='<div class="card"><div class="upc" style="margin-bottom:10px">'+items.length+' match'+(items.length>1?'es':'')+(items.length>40?' · showing top 40 by volume':'')+' — tap one</div>'+
-    shown.map(it=>'<div class="ritem" data-u="'+it.u+'"><span class="rn">'+esc(DATA.items[it.u].n)+'</span><b>'+(Math.round(top4avg(DATA.items[it.u].s)*10)/10)+'/wk</b></div>').join('')+'</div>';
-  res.querySelectorAll('.ritem').forEach(el=>el.onclick=()=>{ document.getElementById('q').value=''; render(el.dataset.u); });
-}
+  /* ========== name search ========== */
+  function top4avg(s){ var t=s.slice().sort(function(a,b){return b-a;}); return (t[0]+t[1]+t[2]+t[3])/4; }
+  function searchDesc(q){
+    var terms=q.toLowerCase().split(/\s+/).filter(Boolean);
+    if(!terms.length) return [];
+    var out=[];
+    NAMES.forEach(function(it){ if(terms.every(function(t){return it.nl.indexOf(t)>=0;})) out.push(it); });
+    out.forEach(function(o){ o._t=DATA.items[o.u].s.reduce(function(a,b){return a+b;},0); });
+    out.sort(function(a,b){return b._t-a._t;});
+    return out;
+  }
+  function showList(items,q){
+    lastResults=items; lastQuery=q;
+    var res=document.getElementById('result');
+    if(!items.length){ res.innerHTML='<div class="card err"><div class="nm">No matches</div><div class="upc">'+esc(q)+'</div><div class="meta">Nothing in the last‑6‑month snapshot matches that. Try fewer words, or scan the barcode.</div></div>'; return; }
+    var shown=items.slice(0,40);
+    res.innerHTML='<div class="card"><div class="upc" style="margin-bottom:10px">'+items.length+' match'+(items.length>1?'es':'')+(items.length>40?' · showing top 40 by volume':'')+' — tap one</div>'+
+      shown.map(function(it){return '<div class="ritem" data-u="'+esc(it.u)+'"><span class="rn">'+esc(DATA.items[it.u].n)+'</span><b>'+(Math.round(top4avg(DATA.items[it.u].s)*10)/10)+'/wk</b></div>';}).join('')+'</div>';
+    res.querySelectorAll('.ritem').forEach(function(el){ el.onclick=function(){ qEl.value=''; render(el.dataset.u, true); }; });
+  }
 
-// ---- recent (persists across restarts) ----
-const RKEY='scanandcheck_recent_v1';
-let recent=[];
-try{ const sv=JSON.parse(localStorage.getItem(RKEY)||'[]'); if(Array.isArray(sv)) recent=sv.filter(r=>r&&r.upc).slice(0,20); }catch(e){}
-function renderRecent(){
-  const w=document.getElementById('recentWrap');
-  if(!recent.length){ w.style.display='none'; return; }
-  w.style.display='block';
-  document.getElementById('recent').innerHTML = recent.map(r=>'<div class="ritem" data-u="'+esc(r.upc)+'"><span class="rn">'+esc(r.n)+'</span><b>'+r.avg+'/wk</b></div>').join('');
-  document.querySelectorAll('#recent .ritem').forEach(el=>el.onclick=()=>render(el.dataset.u));
-}
-function addRecent(upc,n,avg){
-  recent = recent.filter(r=>r.upc!==upc); recent.unshift({upc,n,avg}); recent=recent.slice(0,20);
-  try{ localStorage.setItem(RKEY, JSON.stringify(recent)); }catch(e){}
-  renderRecent();
-}
-renderRecent();   // restore saved history on load
+  /* ========== recent (per store) ========== */
+  function loadRecent(){
+    recent=[];
+    try{ var sv=JSON.parse(localStorage.getItem(RKEY)||'[]'); if(Array.isArray(sv)) recent=sv.filter(function(r){return r&&r.upc;}).slice(0,20); }catch(e){}
+    renderRecent();
+  }
+  function renderRecent(){
+    var w=document.getElementById('recentWrap');
+    if(!recent.length){ w.style.display='none'; return; }
+    w.style.display='block';
+    document.getElementById('recent').innerHTML = recent.map(function(r){return '<div class="ritem" data-u="'+esc(r.upc)+'"><span class="rn">'+esc(r.n)+'</span><b>'+r.avg+'/wk</b></div>';}).join('');
+    document.querySelectorAll('#recent .ritem').forEach(function(el){ el.onclick=function(){ render(el.dataset.u); }; });
+  }
+  function addRecent(upc,n,avg){
+    recent=recent.filter(function(r){return r.upc!==upc;}); recent.unshift({upc:upc,n:n,avg:avg}); recent=recent.slice(0,20);
+    try{ localStorage.setItem(RKEY, JSON.stringify(recent)); }catch(e){}
+    renderRecent();
+  }
 
-// ---- unified input: UPC code, product name, or scan ----
-const qEl=document.getElementById('q');
-function processCode(raw){ const m=lookup(raw); if(m){ render(m); } else { render(String(raw).replace(/\D/g,'')||String(raw)); } }
-function go(){
-  const v=qEl.value.trim(); if(!v) return;
-  const noSpace=v.replace(/\s/g,''); const digits=v.replace(/\D/g,'');
-  const isCode = digits.length>=4 && digits.length===noSpace.length;   // entry is all digits
-  if(isCode){ processCode(v); return; }
-  showList(searchDesc(v), v);                                          // otherwise search by name
-}
-document.getElementById('findBtn').onclick=go;
-qEl.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); } });
+  /* ========== input (code / name / scan) ========== */
+  function processCode(raw){ var m=lookup(raw); if(m){ render(m); } else { render(String(raw).replace(/\D/g,'')||String(raw)); } }
+  function go(){
+    if(!DATA) return;
+    var v=qEl.value.trim(); if(!v) return;
+    var noSpace=v.replace(/\s/g,''), digits=v.replace(/\D/g,'');
+    var isCode = digits.length>=4 && digits.length===noSpace.length;
+    if(isCode){ processCode(v); return; }
+    showList(searchDesc(v), v);
+  }
+  document.getElementById('findBtn').onclick=go;
+  qEl.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); go(); }});
 
-// ---- handheld / USB scanner: fast keystrokes ending in Enter, captured anywhere ----
-let hwBuf='', hwLast=0;
-document.addEventListener('keydown',e=>{
-  if(e.target===qEl) return;                 // typed in the box → handled above
-  const now=Date.now();
-  if(now-hwLast>120) hwBuf='';               // slow gap = a human typing → reset
-  hwLast=now;
-  if(e.key==='Enter'){ if(hwBuf.length>=4){ qEl.value=hwBuf; processCode(hwBuf); } hwBuf=''; return; }
-  if(e.key.length===1) hwBuf+=e.key;
-});
+  /* handheld / USB scanner */
+  var hwBuf='', hwLast=0;
+  document.addEventListener('keydown',function(e){
+    if(!unlocked || !DATA || app.style.display==='none') return;
+    if(e.target===qEl) return;
+    var now=Date.now();
+    if(now-hwLast>120) hwBuf='';
+    hwLast=now;
+    if(e.key==='Enter'){ if(hwBuf.length>=4){ qEl.value=hwBuf; processCode(hwBuf); } hwBuf=''; return; }
+    if(e.key.length===1) hwBuf+=e.key;
+  });
 
-// ---- camera live scan ----
-let scanner=null, scanning=false;
-const readerDiv=document.getElementById('reader'), scanBtn=document.getElementById('scanBtn');
-const FMT=()=>[Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39];
-async function startScan(){
-  if(scanning) return stopScan();
-  readerDiv.style.display='block'; scanBtn.textContent='■ Stop camera'; scanBtn.classList.add('stop'); scanning=true;
-  try{
-    scanner = new Html5Qrcode("reader",{formatsToSupport:FMT()});
-    await scanner.start({facingMode:"environment"},{fps:12,qrbox:{width:260,height:150},aspectRatio:1.4},
-      (txt)=>{ if(navigator.vibrate)navigator.vibrate(60); qEl.value=txt; processCode(txt); stopScan(); },()=>{});
-  }catch(e){ readerDiv.innerHTML='<div class="hint">Camera unavailable — type the UPC or name instead. ('+esc(e.message||e)+')</div>'; }
-}
-async function stopScan(){
-  scanning=false; scanBtn.textContent='📷 Camera scan'; scanBtn.classList.remove('stop');
-  try{ if(scanner){ await scanner.stop(); await scanner.clear(); } }catch(e){}
-  readerDiv.style.display='none'; readerDiv.innerHTML='';
-}
-scanBtn.onclick=startScan;
+  /* camera scan */
+  var scanner=null, scanning=false;
+  var readerDiv=document.getElementById('reader'), scanBtn=document.getElementById('scanBtn');
+  function FMT(){ return [Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39]; }
+  async function startScan(){
+    if(scanning) return stopScan();
+    readerDiv.style.display='block'; scanBtn.textContent='■ Stop camera'; scanBtn.classList.add('stop'); scanning=true;
+    try{
+      scanner=new Html5Qrcode("reader",{formatsToSupport:FMT()});
+      await scanner.start({facingMode:"environment"},{fps:12,qrbox:{width:260,height:150},aspectRatio:1.4},
+        function(txt){ if(navigator.vibrate)navigator.vibrate(60); qEl.value=txt; processCode(txt); stopScan(); },function(){});
+    }catch(e){ readerDiv.innerHTML='<div class="hint">Camera unavailable — type the UPC or name instead. ('+esc(e.message||e)+')</div>'; }
+  }
+  async function stopScan(){
+    scanning=false; scanBtn.textContent='📷 Camera scan'; scanBtn.classList.remove('stop');
+    try{ if(scanner){ await scanner.stop(); await scanner.clear(); } }catch(e){}
+    readerDiv.style.display='none'; readerDiv.innerHTML='';
+  }
+  scanBtn.onclick=startScan;
 
-// ---- take a photo of the barcode ----
-const photoInput=document.getElementById('photo');
-document.getElementById('photoBtn').onclick=()=>photoInput.click();
-photoInput.addEventListener('change',async e=>{
-  const f=e.target.files&&e.target.files[0]; if(!f) return;
-  const res=document.getElementById('result');
-  res.innerHTML='<div class="hint">Reading barcode from photo…</div>';
-  const h=new Html5Qrcode("reader",{formatsToSupport:FMT()});
-  try{ const r=await h.scanFileV2(f,false); qEl.value=r.decodedText; processCode(r.decodedText); }
-  catch(err){ res.innerHTML='<div class="card err"><div class="nm">Couldn’t read that photo</div><div class="meta">Get the barcode in focus and filling the frame, then try again — or use 📷 Camera scan for a live view.</div></div>'; }
-  finally{ try{ await h.clear(); }catch(_){} photoInput.value=''; }
-});
+  /* photo */
+  var photoBtn=document.getElementById('photoBtn');
+  var photoInput=document.createElement('input');
+  photoInput.type='file'; photoInput.accept='image/*'; photoInput.capture='environment'; photoInput.style.display='none';
+  document.body.appendChild(photoInput);
+  photoBtn.onclick=function(){ photoInput.click(); };
+  photoInput.addEventListener('change',async function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f) return;
+    var res=document.getElementById('result');
+    res.innerHTML='<div class="hint">Reading barcode from photo…</div>';
+    var h=new Html5Qrcode("reader",{formatsToSupport:FMT()});
+    try{ var r=await h.scanFileV2(f,false); qEl.value=r.decodedText; processCode(r.decodedText); }
+    catch(err){ res.innerHTML='<div class="card err"><div class="nm">Couldn’t read that photo</div><div class="meta">Get the barcode in focus and filling the frame, then try again — or use 📷 Camera scan for a live view.</div></div>'; }
+    finally{ try{ await h.clear(); }catch(_){} photoInput.value=''; }
+  });
+
+  /* ========== boot ========== */
+  initStores();
+  lock();
+})();
 </script>
 <script>
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}

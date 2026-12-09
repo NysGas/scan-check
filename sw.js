@@ -1,9 +1,9 @@
-/* Scan & Check — offline service worker */
-const CACHE = 'scancheck-v2';
+/* Scan & Check — offline service worker (multi-store) */
+const CACHE = 'scancheck-v3';
 const ASSETS = [
   './',
   './index.html',
-  './data.js',
+  './stores.json',
   './manifest.webmanifest',
   './html5-qrcode.min.js',
   './icon-192.png',
@@ -30,11 +30,11 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const isData = url.pathname.endsWith('data.js');
+  const isData = url.pathname.endsWith('.json');
   const isNav = req.mode === 'navigate';
 
   if (isData || isNav) {
-    // Network-first: get fresh sales data / page when online, fall back to cache offline.
+    // Network-first: fresh store data / page when online, fall back to cache offline.
     e.respondWith(
       fetch(req)
         .then((r) => {
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (e) => {
         .catch(() => caches.match(req).then((m) => m || caches.match('./index.html')))
     );
   } else {
-    // Cache-first for static assets (library, icons), refresh in background.
+    // Cache-first for static assets (library, icons).
     e.respondWith(
       caches.match(req).then((m) =>
         m || fetch(req).then((r) => {
