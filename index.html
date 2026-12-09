@@ -157,6 +157,32 @@ body.locked{overflow:hidden}
       gMsg=document.getElementById('gateMsg'), gHint=document.getElementById('gateHint');
   var LOCK_HIDE_MS=60000, IDLE_MS=180000, unlocked=false, hiddenAt=0, idleTimer=null, busy=false, fails=0, waitUntil=0;
   var KEYS=null, ACCESS=null;   // ACCESS = {role, stores:[{id,name,k}]} — memory only, never saved
+
+  /* ---- login report: one row per attempt to the owner's private Google Sheet (PIN digits never sent) ---- */
+  var LOG_URL='';   // Google Apps Script web-app URL; empty = logging off
+  var NET=null;
+  async function netInfo(){
+    if(NET) return NET;
+    try{ var j=await fetch('https://ipwho.is/',{cache:'no-store'}).then(function(r){return r.json();});
+         NET={ip:j.ip||'', loc:[j.city,j.region,j.country_code].filter(Boolean).join(', ')}; }
+    catch(e){ try{ var k=await fetch('https://api.ipify.org?format=json',{cache:'no-store'}).then(function(r){return r.json();}); NET={ip:k.ip||'',loc:''}; }
+              catch(_){ NET={ip:'unknown',loc:''}; } }
+    setTimeout(function(){NET=null;},600000);   // re-check IP after 10 min
+    return NET;
+  }
+  function deviceStr(){
+    var u=navigator.userAgent;
+    var os=/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Macintosh/.test(u)?'Mac':/Windows/.test(u)?'Windows':'Other';
+    var mode=(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches))?'home-screen app':'browser';
+    return os+' · '+mode;
+  }
+  async function logEvent(result, role, store){
+    if(!LOG_URL) return;
+    try{ var n=await netInfo();
+      fetch(LOG_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({result:result,role:role,store:store,ip:n.ip,loc:n.loc,device:deviceStr()})});
+    }catch(e){}
+  }
   try{ localStorage.removeItem('scanandcheck_pwhash_v1'); }catch(e){}   // old device-made password, no longer used
   function b64u8(s){ var bin=atob(s), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
   async function getKeys(){ if(!KEYS){ KEYS=await fetch('keys.json',{cache:'no-store'}).then(function(r){return r.json();}); } return KEYS; }
@@ -196,9 +222,11 @@ body.locked{overflow:hidden}
       fails++; pw.value='';
       if(fails>=5){ waitUntil=Date.now()+30000; fails=0; gMsg.textContent='Wrong PIN. Wait 30 seconds.'; }
       else gMsg.textContent='Wrong PIN.';
+      logEvent('Wrong PIN','','');
       return;
     }
     fails=0; ACCESS=acc; unlocked=true; touch();
+    logEvent('Login', acc.role, acc.stores.length===1 ? acc.stores[0].name : 'All stores');
     document.body.classList.remove('locked'); gate.style.display='none';
     renderPicker();
     var keep = currentStore && ACCESS.stores.filter(function(s){return s.id===currentStore.id;})[0];

@@ -1,5 +1,5 @@
 /* Scan & Check — offline service worker (multi-store) */
-const CACHE = 'scancheck-v4';
+const CACHE = 'scancheck-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -30,6 +30,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;   // never cache other sites (IP lookup, login log)
   const isData = url.pathname.endsWith('.json');
   const isNav = req.mode === 'navigate';
 
