@@ -92,10 +92,9 @@ body.locked{overflow:hidden}
 <div id="gate">
   <div class="box">
     <div class="glogo">🔒</div>
-    <h2 id="gateTitle">Enter password</h2>
+    <h2 id="gateTitle">Enter PIN</h2>
     <div class="gsub" id="gateSub">Scan &amp; Check</div>
-    <input id="gatePw" class="pwmask" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Password">
-    <input id="gatePw2" class="pwmask" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Confirm password" hidden>
+    <input id="gatePw" class="pwmask" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="PIN">
     <button id="gateBtn">Unlock</button>
     <div class="gmsg" id="gateMsg"></div>
     <div class="ghint" id="gateHint"></div>
@@ -117,6 +116,7 @@ body.locked{overflow:hidden}
     <div class="hdr-r">
       <div class="sub" id="built">—</div>
       <button class="linkbtn" id="switchBtn">Change store ▾</button>
+      <button class="linkbtn" id="lockBtn" style="margin-left:10px">🔒 Lock</button>
     </div>
   </header>
 
@@ -151,86 +151,116 @@ body.locked{overflow:hidden}
   /* ========== state ========== */
   var DATA=null, idx={}, NAMES=[], recent=[], RKEY='', currentStore=null, STORES=[], lastResults=null, lastQuery='';
 
-  /* ========== password gate ========== */
-  var KEY='scanandcheck_pwhash_v1';
+  /* ========== PIN gate (owner-assigned PINs; each PIN unlocks only its stores) ========== */
   var gTitle=document.getElementById('gateTitle'), gSub=document.getElementById('gateSub'),
-      pw=document.getElementById('gatePw'), pw2=document.getElementById('gatePw2'),
-      gBtn=document.getElementById('gateBtn'), gMsg=document.getElementById('gateMsg'), gHint=document.getElementById('gateHint');
-  var LOCK_HIDE_MS=60000, IDLE_MS=180000, creating=false, unlocked=false, hiddenAt=0, idleTimer=null;
-  function stored(){try{return localStorage.getItem(KEY);}catch(e){return null;}}
-  async function sha(t){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');}
+      pw=document.getElementById('gatePw'), gBtn=document.getElementById('gateBtn'),
+      gMsg=document.getElementById('gateMsg'), gHint=document.getElementById('gateHint');
+  var LOCK_HIDE_MS=60000, IDLE_MS=180000, unlocked=false, hiddenAt=0, idleTimer=null, busy=false, fails=0, waitUntil=0;
+  var KEYS=null, ACCESS=null;   // ACCESS = {role, stores:[{id,name,k}]} — memory only, never saved
+  try{ localStorage.removeItem('scanandcheck_pwhash_v1'); }catch(e){}   // old device-made password, no longer used
+  function b64u8(s){ var bin=atob(s), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return u; }
+  async function getKeys(){ if(!KEYS){ KEYS=await fetch('keys.json',{cache:'no-store'}).then(function(r){return r.json();}); } return KEYS; }
+  async function tryPin(pin){
+    var K=await getKeys();
+    var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveKey']);
+    var key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64u8(K.salt),iterations:K.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    for(var i=0;i<K.entries.length;i++){
+      try{
+        var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(K.entries[i].iv)},key,b64u8(K.entries[i].ct));
+        return JSON.parse(new TextDecoder().decode(pt));
+      }catch(e){}
+    }
+    return null;
+  }
   function showGate(){
     gate.style.display='flex'; picker.style.display='none'; app.style.display='none'; document.body.classList.add('locked');
-    gMsg.textContent=''; pw.value=''; pw2.value='';
-    if(stored()){ creating=false; gTitle.textContent='Enter password'; gSub.textContent='Scan & Check'; pw2.hidden=true; gBtn.textContent='Unlock'; gHint.textContent=''; }
-    else { creating=true; gTitle.textContent='Create a password'; gSub.textContent='Set the owner password for this phone'; pw2.hidden=false; gBtn.textContent='Save password'; gHint.textContent='Pick something your staff won’t guess. You’ll enter it each time the app opens.'; }
+    gMsg.textContent=''; pw.value=''; gHint.textContent=''; gBtn.textContent='Unlock'; busy=false;
     setTimeout(function(){try{pw.focus();}catch(e){}},60);
   }
-  function lock(){ unlocked=false; showGate(); }
-  function unlock(){
-    unlocked=true; touch(); document.body.classList.remove('locked'); gate.style.display='none';
-    if(currentStore){ showApp(); } else { showPicker(); }
+  function wipe(){
+    ACCESS=null; DATA=null; idx={}; NAMES=[]; lastResults=null;
+    document.getElementById('result').innerHTML=''; document.getElementById('recentWrap').style.display='none';
+    try{ stopScan(); }catch(e){}
   }
+  function lock(){ unlocked=false; wipe(); showGate(); }
   async function gSubmit(){
-    var v=pw.value;
-    if(!v){ gMsg.textContent='Enter a password.'; return; }
-    if(creating){
-      if(v.length<4){ gMsg.textContent='Use at least 4 characters.'; return; }
-      if(v!==pw2.value){ gMsg.textContent='Passwords do not match.'; return; }
-      try{ localStorage.setItem(KEY, await sha(v)); }catch(e){ gMsg.textContent='Could not save on this device.'; return; }
-      unlock(); return;
+    if(busy) return;
+    var v=pw.value.trim();
+    if(!v){ gMsg.textContent='Enter your PIN.'; return; }
+    if(Date.now()<waitUntil){ gMsg.textContent='Too many tries — wait a moment.'; return; }
+    busy=true; gBtn.textContent='Checking…'; gMsg.textContent='';
+    var acc=null;
+    try{ acc=await tryPin(v); }catch(e){ gMsg.textContent='Could not check PIN — are you online?'; busy=false; gBtn.textContent='Unlock'; return; }
+    busy=false; gBtn.textContent='Unlock';
+    if(!acc){
+      fails++; pw.value='';
+      if(fails>=5){ waitUntil=Date.now()+30000; fails=0; gMsg.textContent='Wrong PIN. Wait 30 seconds.'; }
+      else gMsg.textContent='Wrong PIN.';
+      return;
     }
-    if((await sha(v))===stored()){ unlock(); }
-    else { gMsg.textContent='Wrong password.'; pw.value=''; }
+    fails=0; ACCESS=acc; unlocked=true; touch();
+    document.body.classList.remove('locked'); gate.style.display='none';
+    renderPicker();
+    var keep = currentStore && ACCESS.stores.filter(function(s){return s.id===currentStore.id;})[0];
+    if(ACCESS.stores.length===1){ loadStore(ACCESS.stores[0]); }
+    else if(keep){ loadStore(keep); }
+    else { showPicker(); }
   }
   gBtn.addEventListener('click',gSubmit);
-  pw.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); if(pw2.hidden) gSubmit(); else pw2.focus(); }});
-  pw2.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); gSubmit(); }});
+  pw.addEventListener('input',function(){ var K=KEYS; if(K && pw.value.length>=K.pinLen) gSubmit(); });
+  pw.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); gSubmit(); }});
   document.addEventListener('visibilitychange',function(){
     if(document.hidden){ hiddenAt=Date.now(); }
     else if(unlocked && hiddenAt && (Date.now()-hiddenAt)>LOCK_HIDE_MS){ lock(); }
   });
   function touch(){ if(idleTimer)clearTimeout(idleTimer); if(unlocked){ idleTimer=setTimeout(lock,IDLE_MS); } }
   ['click','keydown','touchstart'].forEach(function(ev){ document.addEventListener(ev,function(){ if(unlocked) touch(); },{passive:true}); });
+  document.getElementById('lockBtn').onclick=function(){ lock(); };
 
-  /* ========== store picker ========== */
-  async function initStores(){
-    try{ STORES = await fetch('stores.json',{cache:'no-store'}).then(function(r){return r.json();}); }
-    catch(e){ STORES=[{id:'fiesta',name:'Fiesta',ready:true}]; }
+  /* ========== store picker (only the stores this PIN unlocks) ========== */
+  function renderPicker(){
     var el=document.getElementById('storeList');
-    el.innerHTML = STORES.map(function(s){
-      return '<button class="storebtn" data-id="'+esc(s.id)+'">'+esc(s.name)+(s.ready?'':'<span class="pend">setup pending</span>')+'</button>';
-    }).join('');
+    el.innerHTML = ACCESS.stores.map(function(s){ return '<button class="storebtn" data-id="'+esc(s.id)+'">'+esc(s.name)+'</button>'; }).join('');
     el.querySelectorAll('.storebtn').forEach(function(b){
-      b.onclick=function(){ var s=STORES.filter(function(x){return x.id===b.dataset.id;})[0]; if(s) loadStore(s); };
+      b.onclick=function(){ var s=ACCESS.stores.filter(function(x){return x.id===b.dataset.id;})[0]; if(s) loadStore(s); };
     });
+    document.getElementById('switchBtn').style.display = ACCESS.stores.length>1 ? '' : 'none';
   }
   function showPicker(){ picker.style.display='flex'; app.style.display='none'; }
   function showApp(){ picker.style.display='none'; app.style.display='block'; }
 
   async function loadStore(s){
-    currentStore=s;
+    currentStore={id:s.id,name:s.name};
+    var res=document.getElementById('result');
+    showApp();
+    document.getElementById('storeTitle').textContent='🏪 '+s.name;
+    document.getElementById('storeSub').textContent=s.name+' · 6‑month sell‑through';
+    res.innerHTML='<div class="hint">Loading '+esc(s.name)+'…</div>';
     var d=null;
-    try{ d = await fetch(s.id+'.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}); }catch(e){ d=null; }
+    try{
+      var f=await fetch(s.id+'.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null;});
+      if(f && f.ct){
+        var key=await crypto.subtle.importKey('raw',b64u8(s.k),'AES-GCM',false,['decrypt']);
+        var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64u8(f.iv)},key,b64u8(f.ct));
+        d=JSON.parse(new TextDecoder().decode(pt));
+      }
+    }catch(e){ d=null; }
+    if(!ACCESS) return;   // locked while loading
     DATA = d || {built:'not set up yet', weekStarts:[], items:{}};
     buildIndexes();
     RKEY='scanandcheck_recent_v1_'+s.id;
     loadRecent();
-    document.getElementById('storeTitle').textContent='🏪 '+s.name;
-    document.getElementById('storeSub').textContent=s.name+' · 6‑month sell‑through';
     var count=Object.keys(DATA.items).length;
     document.getElementById('built').textContent = count? ('Updated '+DATA.built) : '—';
     document.getElementById('foot').textContent = count? (count+' items · data snapshot '+DATA.built) : '';
-    var res=document.getElementById('result');
     if(!count){
       res.innerHTML='<div class="card err"><div class="nm">No data yet for '+esc(s.name)+'</div><div class="meta">This store will fill in automatically once the daily refresh is set up.</div></div>';
     } else {
       res.innerHTML='<div class="hint">Scan a barcode or type a UPC or product name to see how an item sold over the last 6 months: its 4 best weeks, the weekly average of those, and a suggested 2‑week order.</div>';
     }
     document.getElementById('q').value='';
-    showApp();
   }
-  document.getElementById('switchBtn').onclick=function(){ showPicker(); };
+  document.getElementById('switchBtn').onclick=function(){ if(ACCESS && ACCESS.stores.length>1) showPicker(); };
 
   function buildIndexes(){
     idx={}; for(var u in DATA.items){ idx[norm(u)]=u; }
@@ -412,7 +442,7 @@ body.locked{overflow:hidden}
   });
 
   /* ========== boot ========== */
-  initStores();
+  getKeys().catch(function(){});
   lock();
 })();
 </script>

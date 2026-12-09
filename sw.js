@@ -1,9 +1,9 @@
 /* Scan & Check — offline service worker (multi-store) */
-const CACHE = 'scancheck-v3';
+const CACHE = 'scancheck-v4';
 const ASSETS = [
   './',
   './index.html',
-  './stores.json',
+  './keys.json',
   './manifest.webmanifest',
   './html5-qrcode.min.js',
   './icon-192.png',
