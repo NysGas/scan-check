@@ -1,0 +1,15 @@
+{
+  "name": "Scan & Check",
+  "short_name": "Scan & Check",
+  "description": "Scan a Fiesta item barcode to see its 6-month top-4-week sales and suggested order.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f141a",
+  "theme_color": "#0d9488",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

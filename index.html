@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Scan &amp; Check</title>
+<meta name="description" content="Scan a Fiesta item barcode to see its 6-month top-4-week sales and suggested order.">
+<meta name="theme-color" content="#0d9488">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Scan & Check">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="favicon.png">
+<script src="html5-qrcode.min.js"></script>
+<script src="data.js"></script>
+<style>
+:root{
+  --bg:#0f141a;--card:#1b2430;--ink:#eaf0f6;--muted:#9fb0c0;--line:#2a3745;
+  --accent:#2dd4bf;--accent2:#2563eb;--bar:#3a4a5c;--barhi:#2dd4bf;--good:#34d399;--warn:#fbbf24;
+  --shadow:0 2px 10px rgba(0,0,0,.35);
+}
+:root:not([data-theme="dark"]){}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#eef2f6;--card:#ffffff;--ink:#132029;--muted:#5b6b7a;--line:#e2e8f0;--bar:#cbd5e1;--barhi:#0d9488;--accent:#0d9488;--shadow:0 1px 3px rgba(16,24,40,.12);
+}}
+:root[data-theme="light"]{--bg:#eef2f6;--card:#fff;--ink:#132029;--muted:#5b6b7a;--line:#e2e8f0;--bar:#cbd5e1;--barhi:#0d9488;--accent:#0d9488;--shadow:0 1px 3px rgba(16,24,40,.12);}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.45}
+.wrap{max-width:520px;margin:0 auto;padding:14px 14px 40px;min-height:100vh}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:12px}
+h1{font-size:20px;margin:0;letter-spacing:.3px}
+.sub{font-size:11.5px;color:var(--muted)}
+.btnrow{display:flex;gap:10px;margin-bottom:12px}
+button{font-family:inherit;font-size:16px;font-weight:700;border:none;border-radius:14px;padding:16px;cursor:pointer}
+.scan{flex:1;background:var(--accent);color:#04201c}
+.scan.stop{background:#ef4444;color:#fff}
+.find{flex:0 0 auto;background:var(--accent2);color:#fff;padding:16px 18px}
+#reader{width:100%;border-radius:14px;overflow:hidden;margin-bottom:12px;display:none;background:#000}
+.manual{display:flex;gap:8px;margin-bottom:14px}
+.manual input{flex:1;font-size:17px;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);margin-bottom:12px}
+.nm{font-size:19px;font-weight:800;margin:0 0 2px}
+.upc{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 6px}
+.kpi{background:rgba(45,212,191,.08);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.kpi .v{font-size:30px;font-weight:800;line-height:1}
+.kpi .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-top:5px}
+.kpi.order{background:rgba(37,99,235,.10)}
+.kpi.order .v{color:var(--accent2)}
+.chart{margin-top:10px}
+.chart .ttl{font-size:11.5px;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between}
+svg{width:100%;height:92px;display:block}
+.meta{font-size:12.5px;color:var(--muted);margin-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.hint{color:var(--muted);font-size:13.5px;text-align:center;padding:26px 10px}
+.err{background:rgba(251,191,36,.12);border:1px solid var(--warn);color:var(--ink)}
+.recent{margin-top:18px}
+.recent h3{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px}
+.ritem{display:flex;justify-content:space-between;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.ritem .rn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ritem b{color:var(--accent);white-space:nowrap}
+.mom{display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted);margin:4px 0 2px}
+.mom b{color:var(--ink);font-variant-numeric:tabular-nums}
+.trend{font-weight:800;margin-left:auto}
+.trend.up{color:var(--good)} .trend.down{color:#ef4444} .trend.steady{color:var(--muted)}
+.flag{background:rgba(251,191,36,.15);border:1px solid var(--warn);border-radius:10px;padding:9px 11px;font-size:13px;margin:10px 0 2px}
+.sales3{font-size:12.5px;color:var(--muted);margin:6px 0 2px}
+.sales3 b{color:var(--ink);font-variant-numeric:tabular-nums}
+.foot{text-align:center;font-size:11px;color:var(--muted);margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>🏪 Scan &amp; Check</h1><div class="sub">Fiesta · 6‑month sell‑through</div></div>
+    <div class="sub" id="built">—</div>
+  </header>
+
+  <div class="btnrow">
+    <button class="scan" id="scanBtn">📷 Camera scan</button>
+    <button class="find" id="photoBtn">📸 Photo</button>
+  </div>
+  <div id="reader"></div>
+  <div class="manual">
+    <input id="q" inputmode="search" placeholder="Scan, or type a UPC or name…" autocomplete="off" autocorrect="off" autocapitalize="off">
+    <button class="find" id="findBtn">Find</button>
+  </div>
+  <input type="file" accept="image/*" capture="environment" id="photo" hidden>
+  <div class="sub" style="margin:-4px 2px 12px;font-size:11.5px">Handheld / USB scanner works too — just scan, no need to tap the box.</div>
+
+  <div id="result">
+    <div class="hint">Scan a barcode (camera, photo, or handheld scanner) — or type a UPC or product name — to see how an item sold over the last 6 months: its 4 best weeks, the weekly average of those, and a suggested 2‑week order.</div>
+  </div>
+
+  <div class="recent" id="recentWrap" style="display:none">
+    <h3>Recent</h3><div id="recent"></div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+const DATA = window.DATA || {built:"(no data yet)", weekStarts:[], items:{}};
+document.getElementById('built').textContent = "Updated "+DATA.built;
+document.getElementById('foot').textContent = (Object.keys(DATA.items).length)+" items · data snapshot "+DATA.built;
+
+// ---- normalized index for forgiving UPC matching ----
+const norm = u => String(u||'').replace(/\D/g,'').replace(/^0+/,'');
+const idx = {};
+for(const u in DATA.items){ idx[norm(u)] = u; }
+// Expand an 8-digit UPC-E to its 12-digit UPC-A (NS + d1..d6 + check)
+function expandUPCE(d){
+  if(d.length!==8) return null;
+  const ns=d[0], c=d[7], X=d.slice(1,7).split(''), L=X[5]; let body;
+  if(L==='0'||L==='1'||L==='2') body=X[0]+X[1]+L+'0000'+X[2]+X[3]+X[4];
+  else if(L==='3') body=X[0]+X[1]+X[2]+'00000'+X[3]+X[4];
+  else if(L==='4') body=X[0]+X[1]+X[2]+X[3]+'00000'+X[4];
+  else body=X[0]+X[1]+X[2]+X[3]+X[4]+'0000'+L;
+  return ns+body+c;                                 // 12 digits
+}
+function tryKey(k){ if(DATA.items[k]) return k; const n=norm(k); if(idx[n]) return idx[n]; return null; }
+function lookup(raw){
+  const digits = String(raw||'').replace(/\D/g,'');
+  let hit = tryKey(digits); if(hit) return hit;      // exact / leading-zero-insensitive
+  // try 12<->13 digit (EAN/UPC) and a check-digit-less 11
+  for(const cand of [digits.replace(/^0/,''), '0'+digits, digits.slice(0,12)]){
+    hit = tryKey(cand); if(hit) return hit;
+  }
+  // 8-digit UPC-E → expand to 12-digit UPC-A and retry
+  if(digits.length===8){
+    const e = expandUPCE(digits);
+    if(e){ hit = tryKey(e) || tryKey(e.replace(/^0/,'')); if(hit) return hit; }
+  }
+  return null;
+}
+
+function money(n){return Math.round(n);}
+function render(upc){
+  const it = DATA.items[upc];
+  const res = document.getElementById('result');
+  if(!it){
+    res.innerHTML = '<div class="card err"><div class="nm">Not found</div><div class="upc">'+esc(upc)+'</div><div class="meta">This barcode isn’t in the last‑6‑month sales snapshot. It may be new, not sold recently, or rung under a different code.</div></div>';
+    try{ qEl.value=''; }catch(e){}
+    return;
+  }
+  const s = it.s || [];
+  const n = s.length;
+  const sorted = s.slice().sort((a,b)=>b-a);
+  const top4 = sorted.slice(0,4);
+  const avg = top4.reduce((a,b)=>a+b,0)/4;
+  const tot = s.reduce((a,b)=>a+b,0);
+  const active = s.filter(x=>x>0).length;
+  const order = Math.ceil(avg*2);
+  const mx = Math.max(1, ...s);
+  // recent momentum vs 6-month pace
+  const lastWk = s[n-1]||0;
+  const last4 = s.slice(-4).reduce((a,b)=>a+b,0);
+  const last4avg = last4/4;
+  const pace = tot/n;
+  let trend='▬ steady', tcls='steady';
+  if(pace>0 && last4avg>=pace*1.15){ trend='▲ picking up'; tcls='up'; }
+  else if(pace>0 && last4avg<=pace*0.85){ trend='▼ slowing'; tcls='down'; }
+  // weeks since last sale
+  let lastIdx=-1; for(let i=n-1;i>=0;i--){ if(s[i]>0){ lastIdx=i; break; } }
+  const weeksSince = lastIdx<0 ? n : (n-1-lastIdx);
+  const dead = weeksSince>=4;
+  // last 3 weeks it actually sold (most recent first), with week-of date + units
+  const wkLbl = DATA.weekStarts || DATA.weeks || [];
+  const last3=[]; for(let i=n-1;i>=0 && last3.length<3;i--){ if(s[i]>0) last3.push('<b>'+String(wkLbl[i]||'').slice(0,5)+'</b> ×'+s[i]); }
+  // bar chart with 4 best weeks highlighted
+  const hi = new Set(); s.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]).slice(0,4).forEach(x=>hi.add(x[1]));
+  const bw=100/n; let bars='';
+  for(let i=0;i<n;i++){ const h=s[i]/mx*100; bars+='<rect x="'+(i*bw+0.4)+'" y="'+(100-h)+'" width="'+(bw-0.8)+'" height="'+h+'" rx="0.6" fill="'+(hi.has(i)?'var(--barhi)':'var(--bar)')+'"></rect>'; }
+  res.innerHTML =
+   '<div class="card">'+
+     '<div class="nm">'+esc(it.n)+'</div><div class="upc">UPC '+esc(upc)+'</div>'+
+     (dead? '<div class="flag">⚠️ '+(lastIdx<0?'No sales in the last 6 months':'Not sold in '+weeksSince+' week'+(weeksSince>1?'s':''))+' — check before reordering</div>' : '')+
+     '<div class="kpis">'+
+       '<div class="kpi"><div class="v">'+(Math.round(avg*10)/10)+'</div><div class="l">Top‑4‑wk avg / wk</div></div>'+
+       '<div class="kpi order"><div class="v">'+order+'</div><div class="l">Suggested 2‑wk order</div></div>'+
+     '</div>'+
+     '<div class="mom"><span>Last wk <b>'+lastWk+'</b></span><span>Last 4 wk <b>'+last4+'</b> · '+(Math.round(last4avg*10)/10)+'/wk</span><span class="trend '+tcls+'">'+trend+'</span></div>'+
+     '<div class="sales3">Last 3 sold (wk of): '+(last3.length? last3.join(' · ') : 'not in last 6 mo')+'</div>'+
+     '<div class="chart"><div class="ttl"><span>Weekly units — 26 weeks (4 best highlighted)</span><span>peak '+Math.max(0,...s)+'</span></div>'+
+       '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'+bars+'</svg></div>'+
+     '<div class="meta"><span>Best 4 weeks: <b>'+top4.join(' · ')+'</b></span><span>'+tot+' sold in 6 mo · '+active+'/26 wks</span></div>'+
+   '</div>';
+  addRecent(upc, it.n, Math.round(avg*10)/10);
+  try{ qEl.value=''; }catch(e){}   // clear box so the next scan is clean (keeps focus)
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+// ---- description search index ----
+const NAMES=[];
+for(const u in DATA.items){ NAMES.push({u:u, nl:(DATA.items[u].n||'').toLowerCase()}); }
+function top4avg(s){ const t=s.slice().sort((a,b)=>b-a); return (t[0]+t[1]+t[2]+t[3])/4; }
+function searchDesc(q){
+  const terms=q.toLowerCase().split(/\s+/).filter(Boolean);
+  if(!terms.length) return [];
+  const out=[];
+  for(const it of NAMES){ if(terms.every(t=>it.nl.indexOf(t)>=0)) out.push(it); }
+  out.forEach(o=>{ o._t=DATA.items[o.u].s.reduce((a,b)=>a+b,0); });
+  out.sort((a,b)=>b._t-a._t);
+  return out;
+}
+function showList(items,q){
+  const res=document.getElementById('result');
+  if(!items.length){ res.innerHTML='<div class="card err"><div class="nm">No matches</div><div class="upc">'+esc(q)+'</div><div class="meta">Nothing in the last‑6‑month snapshot matches that. Try fewer words, or scan the barcode.</div></div>'; return; }
+  const shown=items.slice(0,40);
+  res.innerHTML='<div class="card"><div class="upc" style="margin-bottom:10px">'+items.length+' match'+(items.length>1?'es':'')+(items.length>40?' · showing top 40 by volume':'')+' — tap one</div>'+
+    shown.map(it=>'<div class="ritem" data-u="'+it.u+'"><span class="rn">'+esc(DATA.items[it.u].n)+'</span><b>'+(Math.round(top4avg(DATA.items[it.u].s)*10)/10)+'/wk</b></div>').join('')+'</div>';
+  res.querySelectorAll('.ritem').forEach(el=>el.onclick=()=>{ document.getElementById('q').value=''; render(el.dataset.u); });
+}
+
+// ---- recent (persists across restarts) ----
+const RKEY='scanandcheck_recent_v1';
+let recent=[];
+try{ const sv=JSON.parse(localStorage.getItem(RKEY)||'[]'); if(Array.isArray(sv)) recent=sv.filter(r=>r&&r.upc).slice(0,20); }catch(e){}
+function renderRecent(){
+  const w=document.getElementById('recentWrap');
+  if(!recent.length){ w.style.display='none'; return; }
+  w.style.display='block';
+  document.getElementById('recent').innerHTML = recent.map(r=>'<div class="ritem" data-u="'+esc(r.upc)+'"><span class="rn">'+esc(r.n)+'</span><b>'+r.avg+'/wk</b></div>').join('');
+  document.querySelectorAll('#recent .ritem').forEach(el=>el.onclick=()=>render(el.dataset.u));
+}
+function addRecent(upc,n,avg){
+  recent = recent.filter(r=>r.upc!==upc); recent.unshift({upc,n,avg}); recent=recent.slice(0,20);
+  try{ localStorage.setItem(RKEY, JSON.stringify(recent)); }catch(e){}
+  renderRecent();
+}
+renderRecent();   // restore saved history on load
+
+// ---- unified input: UPC code, product name, or scan ----
+const qEl=document.getElementById('q');
+function processCode(raw){ const m=lookup(raw); if(m){ render(m); } else { render(String(raw).replace(/\D/g,'')||String(raw)); } }
+function go(){
+  const v=qEl.value.trim(); if(!v) return;
+  const noSpace=v.replace(/\s/g,''); const digits=v.replace(/\D/g,'');
+  const isCode = digits.length>=4 && digits.length===noSpace.length;   // entry is all digits
+  if(isCode){ processCode(v); return; }
+  showList(searchDesc(v), v);                                          // otherwise search by name
+}
+document.getElementById('findBtn').onclick=go;
+qEl.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); go(); } });
+
+// ---- handheld / USB scanner: fast keystrokes ending in Enter, captured anywhere ----
+let hwBuf='', hwLast=0;
+document.addEventListener('keydown',e=>{
+  if(e.target===qEl) return;                 // typed in the box → handled above
+  const now=Date.now();
+  if(now-hwLast>120) hwBuf='';               // slow gap = a human typing → reset
+  hwLast=now;
+  if(e.key==='Enter'){ if(hwBuf.length>=4){ qEl.value=hwBuf; processCode(hwBuf); } hwBuf=''; return; }
+  if(e.key.length===1) hwBuf+=e.key;
+});
+
+// ---- camera live scan ----
+let scanner=null, scanning=false;
+const readerDiv=document.getElementById('reader'), scanBtn=document.getElementById('scanBtn');
+const FMT=()=>[Html5QrcodeSupportedFormats.UPC_A,Html5QrcodeSupportedFormats.UPC_E,Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39];
+async function startScan(){
+  if(scanning) return stopScan();
+  readerDiv.style.display='block'; scanBtn.textContent='■ Stop camera'; scanBtn.classList.add('stop'); scanning=true;
+  try{
+    scanner = new Html5Qrcode("reader",{formatsToSupport:FMT()});
+    await scanner.start({facingMode:"environment"},{fps:12,qrbox:{width:260,height:150},aspectRatio:1.4},
+      (txt)=>{ if(navigator.vibrate)navigator.vibrate(60); qEl.value=txt; processCode(txt); stopScan(); },()=>{});
+  }catch(e){ readerDiv.innerHTML='<div class="hint">Camera unavailable — type the UPC or name instead. ('+esc(e.message||e)+')</div>'; }
+}
+async function stopScan(){
+  scanning=false; scanBtn.textContent='📷 Camera scan'; scanBtn.classList.remove('stop');
+  try{ if(scanner){ await scanner.stop(); await scanner.clear(); } }catch(e){}
+  readerDiv.style.display='none'; readerDiv.innerHTML='';
+}
+scanBtn.onclick=startScan;
+
+// ---- take a photo of the barcode ----
+const photoInput=document.getElementById('photo');
+document.getElementById('photoBtn').onclick=()=>photoInput.click();
+photoInput.addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f) return;
+  const res=document.getElementById('result');
+  res.innerHTML='<div class="hint">Reading barcode from photo…</div>';
+  const h=new Html5Qrcode("reader",{formatsToSupport:FMT()});
+  try{ const r=await h.scanFileV2(f,false); qEl.value=r.decodedText; processCode(r.decodedText); }
+  catch(err){ res.innerHTML='<div class="card err"><div class="nm">Couldn’t read that photo</div><div class="meta">Get the barcode in focus and filling the frame, then try again — or use 📷 Camera scan for a live view.</div></div>'; }
+  finally{ try{ await h.clear(); }catch(_){} photoInput.value=''; }
+});
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+</script>
+</body>
+</html>
