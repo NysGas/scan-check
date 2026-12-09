@@ -1,5 +1,5 @@
 /* Scan & Check — offline service worker */
-const CACHE = 'scancheck-v1';
+const CACHE = 'scancheck-v2';
 const ASSETS = [
   './',
   './index.html',
