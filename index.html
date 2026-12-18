@@ -53,6 +53,9 @@ button{font-family:inherit;font-size:16px;font-weight:700;border:none;border-rad
 .chart{margin-top:10px}
 .chart .ttl{font-size:11.5px;color:var(--muted);margin-bottom:6px;display:flex;justify-content:space-between}
 svg{width:100%;height:92px;display:block}
+.cwrap{position:relative;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}
+.ctip{font-size:13px;min-height:20px;margin:0 0 4px;color:var(--muted)} .ctip b{color:var(--ink)} .ctip .ago{font-size:11.5px}
+rect.b.sel{fill:var(--accent2)}
 .meta{font-size:12.5px;color:var(--muted);margin-top:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .hint{color:var(--muted);font-size:13.5px;text-align:center;padding:26px 10px}
 .err{background:rgba(251,191,36,.12);border:1px solid var(--warn);color:var(--ink)}
@@ -358,7 +361,7 @@ body.locked{overflow:hidden}
     var last3=[]; for(var j=n-1;j>=0 && last3.length<3;j--){ if(s[j]>0) last3.push('<b>'+String(wkLbl[j]||'').slice(0,5)+'</b> ×'+s[j]); }
     var hi={}; s.map(function(v,i){return [v,i];}).sort(function(a,b){return b[0]-a[0];}).slice(0,4).forEach(function(x){hi[x[1]]=1;});
     var bw=100/n, bars='';
-    for(var k=0;k<n;k++){ var h=s[k]/mx*100; bars+='<rect x="'+(k*bw+0.4)+'" y="'+(100-h)+'" width="'+(bw-0.8)+'" height="'+h+'" rx="0.6" fill="'+(hi[k]?'var(--barhi)':'var(--bar)')+'"></rect>'; }
+    for(var k=0;k<n;k++){ var h=s[k]/mx*100; bars+='<rect class="bg" x="'+(k*bw)+'" y="0" width="'+bw+'" height="100" fill="transparent"></rect><rect class="b" x="'+(k*bw+0.4)+'" y="'+(100-h)+'" width="'+(bw-0.8)+'" height="'+Math.max(h,0.0001)+'" rx="0.6" fill="'+(hi[k]?'var(--barhi)':'var(--bar)')+'"></rect>'; }
     var peak=Math.max.apply(null,s.concat([0]));
     res.innerHTML=
      '<div class="card">'+
@@ -372,10 +375,31 @@ body.locked{overflow:hidden}
        '<div class="mom"><span>Last wk <b>'+lastWk+'</b></span><span>Last 4 wk <b>'+last4+'</b> · '+(Math.round(last4avg*10)/10)+'/wk</span><span class="trend '+tcls+'">'+trend+'</span></div>'+
        '<div class="sales3">Last 3 sold (wk of): '+(last3.length? last3.join(' · ') : 'not in last 6 mo')+'</div>'+
        '<div class="chart"><div class="ttl"><span>Weekly units — '+n+' weeks (4 best highlighted)</span><span>peak '+peak+'</span></div>'+
-         '<svg viewBox="0 0 100 100" preserveAspectRatio="none">'+bars+'</svg></div>'+
+         '<div class="ctip">👆 Slide your finger across the bars to see each week</div>'+
+         '<div class="cwrap"><svg viewBox="0 0 100 100" preserveAspectRatio="none">'+bars+'</svg></div></div>'+
        '<div class="meta"><span>Best 4 weeks: <b>'+top4.join(' · ')+'</b></span><span>'+tot+' sold in 6 mo · '+active+'/'+n+' wks</span></div>'+
      '</div>';
     var bb=res.querySelector('.backbtn'); if(bb) bb.onclick=function(){ showList(lastResults, lastQuery); };
+    // ---- touch / hover a bar to see that week ----
+    (function(){
+      var cw=res.querySelector('.cwrap'), tip=res.querySelector('.ctip'); if(!cw||!tip) return;
+      var rects=cw.querySelectorAll('rect.b'), cur=-1;
+      var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      function wkRange(i){
+        var p=String(wkLbl[i]||'').split('/'); if(p.length<3) return 'Week '+(i+1);
+        var a=new Date(+p[2],+p[0]-1,+p[1]), b=new Date(a); b.setDate(a.getDate()+6);
+        return MON[a.getMonth()]+' '+a.getDate()+' – '+(b.getMonth()!==a.getMonth()?MON[b.getMonth()]+' ':'')+b.getDate();
+      }
+      function show(i){
+        if(i===cur) return; if(cur>=0&&rects[cur]) rects[cur].classList.remove('sel'); cur=i;
+        if(rects[i]) rects[i].classList.add('sel');
+        tip.innerHTML='Week of <b>'+wkRange(i)+'</b> · <b>'+s[i]+'</b> sold'+(hi[i]?' ⭐':'');
+      }
+      function at(e){ var r=cw.getBoundingClientRect(); var x=Math.min(Math.max(e.clientX-r.left,0),r.width-0.01); show(Math.floor(x/r.width*n)); }
+      cw.addEventListener('pointerdown',function(e){ at(e); });
+      cw.addEventListener('pointermove',function(e){ if(e.pointerType==='mouse'||e.buttons||e.pressure>0) at(e); });
+      cw.addEventListener('mousemove',function(e){ at(e); });
+    })();
     addRecent(upc, it.n, Math.round(avg*10)/10);
     try{ qEl.value=''; }catch(e){}
   }
