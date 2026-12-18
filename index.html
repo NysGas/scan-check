@@ -155,7 +155,7 @@ body.locked{overflow:hidden}
   var gTitle=document.getElementById('gateTitle'), gSub=document.getElementById('gateSub'),
       pw=document.getElementById('gatePw'), gBtn=document.getElementById('gateBtn'),
       gMsg=document.getElementById('gateMsg'), gHint=document.getElementById('gateHint');
-  var LOCK_HIDE_MS=60000, IDLE_MS=180000, unlocked=false, hiddenAt=0, idleTimer=null, busy=false, fails=0, waitUntil=0;
+  var LOCK_HIDE_MS=180000, IDLE_MS=180000, unlocked=false, hiddenAt=0, idleTimer=null, busy=false, fails=0, waitUntil=0;
   var KEYS=null, ACCESS=null;   // ACCESS = {role, stores:[{id,name,k}]} — memory only, never saved
 
   /* ---- login report: one row per attempt to the owner's private Google Sheet (PIN digits never sent) ---- */
