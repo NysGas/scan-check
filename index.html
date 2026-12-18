@@ -155,8 +155,16 @@ body.locked{overflow:hidden}
   var gTitle=document.getElementById('gateTitle'), gSub=document.getElementById('gateSub'),
       pw=document.getElementById('gatePw'), gBtn=document.getElementById('gateBtn'),
       gMsg=document.getElementById('gateMsg'), gHint=document.getElementById('gateHint');
-  var LOCK_HIDE_MS=180000, IDLE_MS=180000, unlocked=false, hiddenAt=0, idleTimer=null, busy=false, fails=0, waitUntil=0;
-  var KEYS=null, ACCESS=null;   // ACCESS = {role, stores:[{id,name,k}]} — memory only, never saved
+  var SESSION_MS=3*60*60*1000, unlocked=false, expTimer=null, busy=false, fails=0, waitUntil=0;
+  var KEYS=null, ACCESS=null;   // ACCESS = {role, stores:[{id,name,k}]}
+  // One PIN entry keeps this phone unlocked for 3 hours (survives screen-off and app restarts); 🔒 Lock clears it at once.
+  var UKEY='scanandcheck_unlock_v1', SKEY='scanandcheck_laststore_v1';
+  function saveUnlock(acc,exp){ try{ localStorage.setItem(UKEY, JSON.stringify({exp:exp, acc:acc})); }catch(e){} }
+  function readUnlock(){ try{ var u=JSON.parse(localStorage.getItem(UKEY)||'null'); if(u && u.acc && u.exp>Date.now()) return u; }catch(e){} clearUnlock(); return null; }
+  function clearUnlock(){ try{ localStorage.removeItem(UKEY); }catch(e){} }
+  function unlockExp(){ var u=readUnlock(); return u ? u.exp : 0; }
+  function armExpiry(exp){ if(expTimer)clearTimeout(expTimer); var ms=exp-Date.now(); if(ms<=0){ lock(); return; } expTimer=setTimeout(lock, Math.min(ms, 2147483000)); }
+  function checkExpiry(){ if(unlocked && unlockExp()<=Date.now()) lock(); }
 
   /* ---- login report: one row per attempt to the owner's private Google Sheet (PIN digits never sent) ---- */
   var LOG_URL='';   // Google Apps Script web-app URL; empty = logging off
@@ -208,7 +216,18 @@ body.locked{overflow:hidden}
     document.getElementById('result').innerHTML=''; document.getElementById('recentWrap').style.display='none';
     try{ stopScan(); }catch(e){}
   }
-  function lock(){ unlocked=false; wipe(); showGate(); }
+  function lock(){ unlocked=false; if(expTimer){clearTimeout(expTimer);expTimer=null;} clearUnlock(); wipe(); showGate(); }
+  function enter(acc){
+    ACCESS=acc; unlocked=true;
+    document.body.classList.remove('locked'); gate.style.display='none';
+    renderPicker();
+    var last=null; try{ last=localStorage.getItem(SKEY); }catch(e){}
+    var want = (currentStore && currentStore.id) || last;
+    var keep = want && ACCESS.stores.filter(function(s){return s.id===want;})[0];
+    if(ACCESS.stores.length===1){ loadStore(ACCESS.stores[0]); }
+    else if(keep){ loadStore(keep); }
+    else { showPicker(); }
+  }
   async function gSubmit(){
     if(busy) return;
     var v=pw.value.trim();
@@ -225,24 +244,17 @@ body.locked{overflow:hidden}
       logEvent('Wrong PIN','','');
       return;
     }
-    fails=0; ACCESS=acc; unlocked=true; touch();
+    fails=0;
+    var exp=Date.now()+SESSION_MS; saveUnlock(acc,exp); armExpiry(exp);
     logEvent('Login', acc.role, acc.stores.length===1 ? acc.stores[0].name : 'All stores');
-    document.body.classList.remove('locked'); gate.style.display='none';
-    renderPicker();
-    var keep = currentStore && ACCESS.stores.filter(function(s){return s.id===currentStore.id;})[0];
-    if(ACCESS.stores.length===1){ loadStore(ACCESS.stores[0]); }
-    else if(keep){ loadStore(keep); }
-    else { showPicker(); }
+    enter(acc);
   }
   gBtn.addEventListener('click',gSubmit);
   pw.addEventListener('input',function(){ var K=KEYS; if(K && pw.value.length>=K.pinLen) gSubmit(); });
   pw.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); gSubmit(); }});
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){ hiddenAt=Date.now(); }
-    else if(unlocked && hiddenAt && (Date.now()-hiddenAt)>LOCK_HIDE_MS){ lock(); }
-  });
-  function touch(){ if(idleTimer)clearTimeout(idleTimer); if(unlocked){ idleTimer=setTimeout(lock,IDLE_MS); } }
-  ['click','keydown','touchstart'].forEach(function(ev){ document.addEventListener(ev,function(){ if(unlocked) touch(); },{passive:true}); });
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkExpiry(); });
+  window.addEventListener('pageshow',checkExpiry);
+  ['click','keydown','touchstart'].forEach(function(ev){ document.addEventListener(ev,function(){ if(unlocked) checkExpiry(); },{passive:true}); });
   document.getElementById('lockBtn').onclick=function(){ lock(); };
 
   /* ========== store picker (only the stores this PIN unlocks) ========== */
@@ -258,7 +270,7 @@ body.locked{overflow:hidden}
   function showApp(){ picker.style.display='none'; app.style.display='block'; }
 
   async function loadStore(s){
-    currentStore={id:s.id,name:s.name};
+    currentStore={id:s.id,name:s.name}; try{ localStorage.setItem(SKEY, s.id); }catch(e){}
     var res=document.getElementById('result');
     showApp();
     document.getElementById('storeTitle').textContent='🏪 '+s.name;
@@ -471,7 +483,7 @@ body.locked{overflow:hidden}
 
   /* ========== boot ========== */
   getKeys().catch(function(){});
-  lock();
+  (function(){ var u=readUnlock(); if(u){ armExpiry(u.exp); enter(u.acc); } else { lock(); } })();
 })();
 </script>
 <script>
